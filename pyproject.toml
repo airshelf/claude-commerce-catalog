@@ -1,0 +1,33 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "airshelf-storefront-backend"
+version = "0.1.0"
+description = "Point Anthropic's Claude commerce agents at the AirShelf cross-vendor catalog, with a source receipt behind every product fact."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "AirShelf", email = "hello@airshelf.ai" }]
+keywords = ["claude", "commerce-agents", "storefront-backend", "agentic-commerce", "mcp", "catalog"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3.11",
+  "Topic :: Office/Business",
+]
+# shopping-agent-core is deliberately absent: Anthropic keeps the commerce-agents package
+# names unregistered on PyPI, so it is installed from their repo, not resolved from here.
+dependencies = ["httpx>=0.27", "pydantic>=2.7"]
+
+[project.scripts]
+airshelf-demo-swap = "airshelf_storefront_backend.demo_swap:main"
+
+[project.urls]
+Homepage = "https://airshelf.com"
+Source = "https://github.com/airshelf/claude-commerce-catalog"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/airshelf_storefront_backend"]
