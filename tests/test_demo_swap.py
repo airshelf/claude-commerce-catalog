@@ -83,6 +83,7 @@ def test_swap_repoints_orders_and_inventory(data_dir):
     # The line's title and price follow the id, or order history shows an ACME name
     # and an invented price against a real product.
     assert {(i["title"], i["price"]) for i in items} == {("Zebra ZD621", 649.0)}
+    assert [o["total"] for o in orders["orders"]] == [1298.0], "the total must follow its lines"
 
     inventory = json.loads((data_dir / "merchant_inventory.json").read_text())
     assert {r["product_id"] for r in inventory["inventory"]} <= catalog_ids
@@ -102,6 +103,28 @@ def test_cycling_does_not_leave_duplicate_inventory_rows(data_dir):
                            "in_stock": True, "category": "c"}], "AirShelf")
     rows = json.loads((data_dir / "merchant_inventory.json").read_text())["inventory"]
     assert len(rows) == len({r["product_id"] for r in rows})
+
+
+def test_overlay_stock_follows_the_catalog(data_dir):
+    """Their retail API refuses to boot when the two disagree. A product with no overlay
+    row counts as in stock, so an out-of-stock one needs a row."""
+    inventory = {"default_stock": 40, "inventory": [
+        {"product_id": "AR-1001", "stock": 27, "threshold": 8},
+        {"product_id": "AR-2102", "stock": 0, "threshold": 8},
+        {"product_id": "AR-2102-KING", "stock": 64, "threshold": 8, "status": "paused"},
+    ]}
+    (data_dir / "merchant_inventory.json").write_text(json.dumps(inventory))
+    stocked = {"a": False, "b": True, "c": True, "d": True, "e": False}
+    apply_swap(data_dir, [{"product_id": pid, "title": pid, "price": 1.0, "in_stock": stock,
+                           "category": "c"} for pid, stock in stocked.items()], "AirShelf")
+
+    rows = {r["product_id"]: r for r in
+            json.loads((data_dir / "merchant_inventory.json").read_text())["inventory"]}
+    sellable = {pid: rows.get(pid, {}).get("stock", 40) > 0
+                and rows.get(pid, {}).get("status", "active") == "active" for pid in stocked}
+    assert sellable == stocked
+    assert all("stock" in row and "threshold" in row for row in rows.values()), \
+        "their check.py refuses a row without both"
 
 
 def test_originals_are_restored_exactly(data_dir):

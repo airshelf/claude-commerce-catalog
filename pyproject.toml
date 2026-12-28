@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "airshelf-storefront-backend"
 version = "0.1.0"
-description = "Point Anthropic's Claude commerce agents at the AirShelf cross-vendor catalog, with a source receipt behind every product fact."
+description = "Real products for Anthropic's Claude commerce agents. The cross-vendor catalog marks every spec that has no source."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }

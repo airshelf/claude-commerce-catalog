@@ -44,9 +44,13 @@ async def test_quote_only_cannot_be_added_to_cart(backend, session):
 
 async def test_search_passes_attribute_filters_to_the_catalog(backend, session, captured):
     await backend.search_products(
-        session, "label printer", SearchFilters(attributes={"resolution_dpi": "600"})
+        session,
+        "label printer",
+        SearchFilters(attributes={"resolution_dpi": "600", "color": "true", "form_factor": "desktop"}),
     )
-    assert specs_param(captured[-1]) == {"resolution_dpi": "600"}
+    assert specs_param(captured[-1]) == {
+        "resolution_dpi": 600, "color": True, "form_factor": "desktop",
+    }, "the catalog ignores a number or a yes/no sent as a string"
 
 
 async def test_price_bounds_exclude_quote_only_rows(backend, session):
@@ -170,7 +174,7 @@ async def test_brand_attribute_reaches_the_catalog_manufacturer_filter(backend, 
     )
     params = captured[-1].url.params
     assert params.get("manufacturer") == "toshiba"
-    assert specs_param(captured[-1]) == {"resolution_dpi": "600"}
+    assert specs_param(captured[-1]) == {"resolution_dpi": 600}
     assert "merchant" not in params
 
 
