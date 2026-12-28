@@ -44,14 +44,14 @@ INVENTORY = "merchant_inventory.json"
 MESSAGES = "merchant_messages.json"
 BACKUP_SUFFIX = ".airshelf-backup"
 
-# Every other fixture that names a product id, where its rows live, which key holds the
-# id, and whether one id may appear twice. Rewriting the catalog alone would leave order
+# Every other fixture that names a product id, where its rows live, and which key holds
+# the id. Rewriting the catalog alone would leave order
 # history and the merchant portal pointing at products that are gone, which is exactly
 # what Anthropic's own scripts/check.py refuses.
-ID_REFERENCES: tuple[tuple[str, tuple[str, ...], str, bool], ...] = (
-    (ORDERS, ("orders", "items"), "product_id", False),
-    (INVENTORY, ("inventory",), "product_id", True),
-    (MESSAGES, ("issues",), "listing_id", False),
+ID_REFERENCES: tuple[tuple[str, tuple[str, ...], str], ...] = (
+    (ORDERS, ("orders", "items"), "product_id"),
+    (INVENTORY, ("inventory",), "product_id"),
+    (MESSAGES, ("issues",), "listing_id"),
 )
 
 FIXTURE_KEYS = (
@@ -190,6 +190,23 @@ def _repoint(
     return changed
 
 
+def _match_stock(payload: dict[str, Any], products: list[dict[str, Any]]) -> None:
+    """Make the merchant overlay agree with the catalog on what is in stock, one row per
+    product. Their retail API compares the two at boot and refuses to start on the first
+    mismatch. The catalog holds the real answer, so the overlay follows it."""
+    rows = {row["product_id"]: row for row in payload["inventory"]}
+    for product in products:
+        row = rows.get(product["product_id"], {"product_id": product["product_id"]})
+        sellable = row.get("stock", 1) > 0 and row.get("status", "active") == "active"
+        if sellable == product["in_stock"]:
+            continue
+        row.pop("status", None)
+        row["stock"] = payload.get("default_stock", 40) if product["in_stock"] else 0
+        row.setdefault("threshold", payload.get("default_threshold", 8))
+        rows[product["product_id"]] = row
+    payload["inventory"] = list(rows.values())
+
+
 def catalog_ids(catalog: dict[str, Any]) -> list[str]:
     """Top-level ids and the variant ids nested under them. Orders reference both, so a
     swap that collects only the top level leaves variant references dangling."""
@@ -201,7 +218,7 @@ def catalog_ids(catalog: dict[str, Any]) -> list[str]:
 
 
 def apply_swap(data_dir: Path, products: list[dict[str, Any]], store_name: str) -> dict[str, int]:
-    """Write the three fixtures. Returns what changed, for the caller to print."""
+    """Write the fixtures. Returns what changed, for the caller to print."""
     catalog_path = data_dir / CATALOG
     old_ids = catalog_ids(_read(catalog_path))
     by_id = {p["product_id"]: p for p in products}
@@ -211,7 +228,7 @@ def apply_swap(data_dir: Path, products: list[dict[str, Any]], store_name: str) 
     _write(catalog_path, {"store_name": store_name, "products": products})
 
     changed = {"products": len(products), "retired": len(old_ids)}
-    for name, path, key, dedupe in ID_REFERENCES:
+    for name, path, key in ID_REFERENCES:
         target = data_dir / name
         if not target.is_file():
             continue
@@ -220,15 +237,11 @@ def apply_swap(data_dir: Path, products: list[dict[str, Any]], store_name: str) 
         changed[name] = _repoint(
             _rows(payload, path), key, mapping, by_id if name == ORDERS else None
         )
-        if dedupe:
-            # Cycling can land two retired ids on one real product; the portal
-            # indexes inventory by id, so a duplicate row would shadow the first.
-            holder = payload
-            for step in path[:-1]:
-                holder = holder[step]
-            holder[path[-1]] = list(
-                {row[key]: row for row in holder[path[-1]]}.values()
-            )
+        if name == INVENTORY:
+            _match_stock(payload, products)
+        if name == ORDERS:
+            for order in payload["orders"]:
+                order["total"] = round(sum(i["quantity"] * i["price"] for i in order["items"]), 2)
         _write(target, payload)
     return changed
 
@@ -286,9 +299,8 @@ def share_line(retired: int, real: int) -> str:
 
     return (
         f"Swapped {retired} fictional ids for {real} real products in Anthropic's "
-        f"commerce-agents demo. One command, no account: pip install "
-        f"airshelf-storefront-backend\n"
-        f"If this saved you an afternoon, a star helps the next person find it: {REPO_URL}"
+        f"commerce-agents demo. No account needed: {REPO_URL}\n"
+        f"If this saved you an afternoon, a star helps the next person find it."
     )
 
 

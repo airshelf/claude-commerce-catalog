@@ -10,6 +10,7 @@ options. Carts are held in memory for the session because AirShelf sells nothing
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 try:
@@ -51,6 +52,16 @@ CURRENCY_UNSTATED_LABEL = "currency-unstated"
 # ISO 4217's code for "no currency": a priced row whose source named none is served
 # under it rather than under a guessed USD, and the cart refuses it.
 NO_CURRENCY = "XXX"
+
+
+def _spec_value(text: str) -> Any:
+    """Their filter values are always strings, and the catalog drops a string sent for a
+    number or a yes/no spec without an error. "600" becomes 600, "true" becomes True."""
+    try:
+        value = json.loads(text)
+    except ValueError:
+        return text
+    return value if isinstance(value, (int, float)) else text
 
 
 def _as_text(value: Any) -> str:
@@ -133,7 +144,7 @@ class AirShelfStorefrontBackend(StorefrontBackend):
         # The blueprint's SearchFilters has no brand field; a maker arrives as an attribute.
         # The catalog's primary filter is `manufacturer`, so lift it out of the spec
         # constraints rather than let the model do the filtering.
-        specs = dict(filters.attributes or {})
+        specs = {k: _spec_value(v) for k, v in (filters.attributes or {}).items()}
         manufacturer = specs.pop("brand", None) or specs.pop("manufacturer", None)
         fetch = limit * 3 if bounded else limit  # price bounds are applied here, so over-fetch
         maker = str(manufacturer) if manufacturer else None
